@@ -7,6 +7,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { User } from '../users/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SongsService } from '../songs/songs.service';
+import { RecommendationsService } from '../recommendations/recommendations.service';
 
 @Injectable()
 export class CommentsService {
@@ -14,7 +15,8 @@ export class CommentsService {
     @InjectRepository(Comment)
     private readonly commentRepository: Repository<Comment>,
     private readonly notificationsService: NotificationsService,
-    private readonly songsService: SongsService
+    private readonly songsService: SongsService,
+    private readonly recommendationsService: RecommendationsService,
   ){}
   async create(user: User, createCommentDto: CreateCommentDto) {
     const userId = user.id;
@@ -24,6 +26,7 @@ export class CommentsService {
       name: user.name,
     });
     const savedComment = await this.commentRepository.save(comment);
+    this.recommendationsService.invalidateForActivity(userId);
 
     try {
       const song = await this.songsService.findOne(createCommentDto.song_id);

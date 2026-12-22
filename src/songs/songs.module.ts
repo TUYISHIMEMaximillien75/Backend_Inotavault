@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { SongsService } from './songs.service';
 import { SongsController } from './songs.controller';
+import { PdfAnalyzerService } from './pdf-analyzer.service';
+import { OcrService } from './ocr.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Song } from './entities/song.entity';
 import { UsersModule } from '../users/users.module';
@@ -10,7 +12,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 @Module({
   imports: [TypeOrmModule.forFeature([Song]), UsersModule, CloudinaryModule, NotificationsModule],
   controllers: [SongsController],
-  providers: [SongsService],
+  providers: [SongsService, PdfAnalyzerService, OcrService],
   exports: [SongsService],
 })
 export class SongsModule { }

@@ -5,12 +5,14 @@ import { Repository } from 'typeorm';
 import { Like } from './entities/like.entity';
 import { User } from '../users/entities/user.entity';
 import { InjectRepository } from '@nestjs/typeorm';
+import { RecommendationsService } from '../recommendations/recommendations.service';
 
 @Injectable()
 export class LikesService {
   constructor(
     @InjectRepository(Like)
-    private readonly likesRepository: Repository<Like>
+    private readonly likesRepository: Repository<Like>,
+    private readonly recommendationsService: RecommendationsService,
   ){}
   async create(user: User, song_id: string) {
     const user_id = user.id
@@ -31,7 +33,8 @@ export class LikesService {
       name
     })
 
-    this.likesRepository.save(like)
+    await this.likesRepository.save(like);
+    this.recommendationsService.invalidateForActivity(user_id);
 
     const Totallikes = await this.likesRepository.count({
       where:{
@@ -39,7 +42,7 @@ export class LikesService {
       }
     })
 
-    return Totallikes + 1
+    return Totallikes;
     // return 'This action adds a new like';
   }
 

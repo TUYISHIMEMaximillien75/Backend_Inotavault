@@ -7,6 +7,7 @@ import { ILike, Repository } from 'typeorm';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { User } from '../users/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
+import { RecommendationsService } from '../recommendations/recommendations.service';
 
 @Injectable()
 export class SongsService {
@@ -14,7 +15,8 @@ export class SongsService {
     @InjectRepository(Song)
     private readonly songRepository: Repository<Song>,
     private readonly cloudinaryService: CloudinaryService,
-    private readonly notificationsService: NotificationsService
+    private readonly notificationsService: NotificationsService,
+    private readonly recommendationsService: RecommendationsService,
   ) { }
 
   async createSong(user: User, createSongDto: CreateSongDto,
@@ -47,6 +49,7 @@ export class SongsService {
       coverImage: coverImage?.url
     });
     const uploadedSong = await this.songRepository.save(song);
+    this.recommendationsService.invalidateAll();
     return uploadedSong;
   }
 
@@ -69,7 +72,9 @@ export class SongsService {
       upload_source: 'repertoire',
       category: 'UPLOADED',
     });
-    return this.songRepository.save(song);
+    const saved = await this.songRepository.save(song);
+    this.recommendationsService.invalidateAll();
+    return saved;
   }
 
   findAll(category: string) {
@@ -120,6 +125,7 @@ export class SongsService {
 
     const likes = song.likes + 1;
     await this.songRepository.update(id, { likes });
+    this.recommendationsService.invalidateForActivity(user?.id);
     
     // Create notification
     const actionBy = user?.name || "Someone";
@@ -152,6 +158,7 @@ export class SongsService {
       `${actionBy} shared your song ${song.name}`
     );
 
+    this.recommendationsService.invalidateForActivity(user?.id);
     return { message: "Song shared successfully" };
   }
 
@@ -218,6 +225,9 @@ export class SongsService {
         uploader_id: user.id,
         name: ILike(`%${query}%`),
         
+      },
+      order: {
+        createdAt: "DESC"
       }
     });
     return { songs };
@@ -227,6 +237,9 @@ export class SongsService {
     const songs = await this.songRepository.find({
       where: {
         uploader_id: uploader_id
+      },
+      order: {
+        createdAt: "DESC"
       }
     });
 
@@ -248,6 +261,7 @@ export class SongsService {
     }
     
     await this.songRepository.update(id, updateSongDto);
+    this.recommendationsService.invalidateAll();
     return this.songRepository.findOne({ where: { id } });
   }
 
@@ -257,6 +271,7 @@ export class SongsService {
       throw new Error(`Song not found`);
     }
     await this.songRepository.remove(song);
+    this.recommendationsService.invalidateAll();
     return { message: "Song successfully deleted" };
   }
 }

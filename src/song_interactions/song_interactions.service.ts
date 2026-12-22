@@ -4,24 +4,26 @@ import { UpdateSongInteractionDto } from './dto/update-song_interaction.dto';
 import { Repository } from 'typeorm';
 import { InjectRepository } from '@nestjs/typeorm';
 import { SongInteraction } from './entities/song_interaction.entity';
-import { User } from '../users/entities/user.entity';
+import { RecommendationsService } from '../recommendations/recommendations.service';
 
 @Injectable()
 export class SongInteractionsService {
 
   constructor(
     @InjectRepository(SongInteraction)
-    private readonly songInteractionsRepository: Repository<SongInteraction>
+    private readonly songInteractionsRepository: Repository<SongInteraction>,
+    private readonly recommendationsService: RecommendationsService,
   ){}
 
-  create(createSongInteractionDto: CreateSongInteractionDto, ip_address:string, user?: User) {
-    const user_id = user ? user.id : null;
+  async create(createSongInteractionDto: CreateSongInteractionDto, ip_address: string, userId?: string | null) {
     const songInteraction = this.songInteractionsRepository.create({
-      ...createSongInteractionDto, 
-      ip_address, 
-      user_id
+      ...createSongInteractionDto,
+      ip_address,
+      user_id: userId ?? null,
     });
-    return this.songInteractionsRepository.save(songInteraction);
+    const saved = await this.songInteractionsRepository.save(songInteraction);
+    this.recommendationsService.invalidateForActivity(userId);
+    return saved;
   }
 
   findAll() {

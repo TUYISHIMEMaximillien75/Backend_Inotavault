@@ -15,9 +15,10 @@ import { SongInteractionsModule } from './song_interactions/song_interactions.mo
 import { RepertoireModule } from './repertoire/repertoire.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AdminModule } from './admin/admin.module';
+import { RecommendationsModule } from './recommendations/recommendations.module';
 
 @Module({
-  imports: [TypeOrmModule.forRoot(typeOrmConfig), UsersModule, AuthModule, SongsModule, CloudinaryModule, CommentsModule, LikesModule, SongInteractionsModule, RepertoireModule, NotificationsModule, AdminModule],
+  imports: [TypeOrmModule.forRoot(typeOrmConfig), UsersModule, AuthModule, SongsModule, CloudinaryModule, CommentsModule, LikesModule, SongInteractionsModule, RepertoireModule, NotificationsModule, AdminModule, RecommendationsModule],
   providers: [
     {
       provide: APP_GUARD,

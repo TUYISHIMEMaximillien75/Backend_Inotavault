@@ -1,22 +1,34 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Ip } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Ip, Req } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import type { Request } from 'express';
 import { SongInteractionsService } from './song_interactions.service';
 import { CreateSongInteractionDto } from './dto/create-song_interaction.dto';
 import { UpdateSongInteractionDto } from './dto/update-song_interaction.dto';
-import { ApiSecurity } from '@nestjs/swagger';
-import { UseGuards } from '@nestjs/common';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { User } from '../users/entities/user.entity';
-import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
 
 @Controller('song-interactions')
 export class SongInteractionsController {
-  constructor(private readonly songInteractionsService: SongInteractionsService) { }
+  constructor(
+    private readonly songInteractionsService: SongInteractionsService,
+    private readonly jwtService: JwtService,
+  ) { }
 
   @Public()
   @Post()
-  create(@Body() createSongInteractionDto: CreateSongInteractionDto, @Ip() ip_address: string, @CurrentUser() user?: User) {
-    return this.songInteractionsService.create(createSongInteractionDto,ip_address,user);
+  create(@Body() createSongInteractionDto: CreateSongInteractionDto, @Ip() ip_address: string, @Req() req: Request) {
+    let userId: string | null = null;
+    const authHeader = req.headers?.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const payload = this.jwtService.verify(authHeader.slice(7).trim(), {
+          secret: process.env.JWT_SECRET,
+        });
+        if (typeof payload?.sub === 'string') userId = payload.sub;
+      } catch {
+        // Ignore invalid tokens for public interaction logging
+      }
+    }
+    return this.songInteractionsService.create(createSongInteractionDto, ip_address, userId);
   }
 
   @Get()

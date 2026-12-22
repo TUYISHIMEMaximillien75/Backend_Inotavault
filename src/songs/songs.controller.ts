@@ -1,5 +1,6 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, UploadedFiles, UseInterceptors, Query, UploadedFile } from '@nestjs/common';
 import { SongsService } from './songs.service';
+import { PdfAnalyzerService } from './pdf-analyzer.service';
 import { CreateSongDto } from './dto/create-song.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
 
@@ -15,7 +16,36 @@ import { User } from '../users/entities/user.entity';
 
 @Controller('songs')
 export class SongsController {
-  constructor(private readonly songsService: SongsService) { }
+  constructor(
+    private readonly songsService: SongsService,
+    private readonly pdfAnalyzerService: PdfAnalyzerService,
+  ) { }
+
+  @ApiSecurity('JWT-auth')
+  @UseGuards(JwtAuthGuard)
+  @Post('analyze-pdf')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['pdf_sheet'],
+      properties: {
+        pdf_sheet: {
+          type: 'string',
+          format: 'binary',
+        },
+      },
+    },
+  })
+  @UseInterceptors(
+    FileInterceptor('pdf_sheet', {
+      storage: memoryStorage(),
+      limits: { fileSize: 15 * 1024 * 1024 },
+    }),
+  )
+  analyzePdf(@UploadedFile() pdfFile: Express.Multer.File) {
+    return this.pdfAnalyzerService.analyzePdf(pdfFile);
+  }
 
   @ApiSecurity('JWT-auth')
   @UseGuards(JwtAuthGuard)

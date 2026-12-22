@@ -1,9 +1,10 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, InternalServerErrorException, Logger } from '@nestjs/common';
 import cloudinary from '../config/cloudinary';
-import { Readable } from 'stream';
 
 @Injectable()
 export class CloudinaryService {
+  private readonly logger = new Logger(CloudinaryService.name);
+
   uploadFile(
     file: Express.Multer.File,
     folder: string,
@@ -25,7 +26,14 @@ export class CloudinaryService {
           filename_override: file.originalname,
         },
         (error: any, result: any) => {
-          if (error) return reject(error);
+          if (error) {
+            this.logger.error(`Cloudinary upload failed (${folder}): ${error?.message || error}`);
+            return reject(
+              new InternalServerErrorException(
+                'Upload could not be completed right now. Please try again later.',
+              ),
+            );
+          }
           resolve({ url: result.secure_url });
         },
       );

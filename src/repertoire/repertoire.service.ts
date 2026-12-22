@@ -7,6 +7,7 @@ import { RepertoireSection } from './entities/repertoire-section.entity';
 import { RepertoireSong } from './entities/repertoire-song.entity';
 import { User } from '../users/entities/user.entity';
 import { Song } from '../songs/entities/song.entity';
+import { RecommendationsService } from '../recommendations/recommendations.service';
 
 @Injectable()
 export class RepertoireService {
@@ -20,6 +21,7 @@ export class RepertoireService {
         @InjectRepository(Song)
         private readonly rootSongRepository: Repository<Song>,
         private readonly dataSource: DataSource,
+        private readonly recommendationsService: RecommendationsService,
     ) { }
 
     async create(user: User, dto: CreateRepertoireDto): Promise<Repertoire> {
@@ -63,6 +65,7 @@ export class RepertoireService {
                 where: { id: savedRepertoire.id },
                 relations: ['sections', 'sections.songs'],
             });
+            this.recommendationsService.invalidateForActivity(user.id);
             return result as Repertoire;
         });
     }
@@ -112,6 +115,7 @@ export class RepertoireService {
                 where: { id },
                 relations: ['sections', 'sections.songs'],
             });
+            this.recommendationsService.invalidateForActivity(user.id);
             return result as Repertoire;
         });
     }
@@ -170,6 +174,7 @@ export class RepertoireService {
 
     async remove(id: string, user: User): Promise<{ message: string }> {
         await this.repertoireRepository.delete({ id, user_id: user.id });
+        this.recommendationsService.invalidateForActivity(user.id);
         return { message: 'Repertoire deleted successfully' };
     }
 }
