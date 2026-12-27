@@ -11,6 +11,9 @@ export class Song {
     @Column()
     name: string;
 
+    @Column({ type: 'varchar', nullable: true, unique: true })
+    slug: string | null;
+
     @Column({ nullable: true })
     description: string;
 

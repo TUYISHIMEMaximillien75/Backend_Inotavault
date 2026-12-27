@@ -1,25 +1,38 @@
 DB_HOST=localhost
 DB_PORT=5432
 DB_USERNAME=postgres
-DB_PASSWORD= your-password
+DB_PASSWORD=your-password
 DB_NAME=InotaVault_nest
 
-JWT_SECRET=InotaVault:
+DB_URL=postgresql://user:password@host:port/database
+
+NODE_ENV=development
+
+JWT_SECRET=your-jwt-secret
 JWT_EXPIRES_IN='1d'
 
-PORT = 3000
+PORT=3000
 
-BACKEND_HOST = https://inotavaulttypeorm-production.up.railway.app/docs
+BACKEND_HOST=https://your-production-backend-url
+BACKEND_DEV_HOST=http://localhost
+FRONT_END_PORT=5173
 
 SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587 
+SMTP_PORT=587
 SMTP_USER=sender@gmail.com
-SMTP_PASS= your-app-password
-SENDER_EMAIL="InotaVault" <sender>
-
+SMTP_PASS=your-app-password
+SENDER_EMAIL="InotaVault" <sender@gmail.com>
 
 CLOUDINARY_CLOUD_NAME=CLOUDINARY_CLOUD_NAME
 CLOUDINARY_API_KEY=CLOUDINARY_API_KEY
 CLOUDINARY_API_SECRET=CLOUDINARY_API_SECRET
 
 SENDGRID_API_KEY=your_real_key_here
+SENDGRID_EMAIL=verified-sender@example.com
+
+GROQ_API_KEY=your_primary_groq_api_key
+GROQ_BACKUP_API_KEY=your_backup_groq_api_key
+GROQ_MODEL=qwen/qwen3.8-27b
+
+# Optional: YouTube Data API v3 key (falls back to public YouTube search if omitted)
+YOUTUBE_API_KEY=

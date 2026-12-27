@@ -7,9 +7,11 @@ import { Comment } from '../comments/entities/comment.entity';
 import { SongInteraction } from '../song_interactions/entities/song_interaction.entity';
 import { Repertoire } from '../repertoire/entities/repertoire.entity';
 import { RepertoireSong } from '../repertoire/entities/repertoire-song.entity';
+import { GroqService } from '../groq/groq.service';
 
 export interface RecommendedSongDto {
   id: string;
+  slug: string | null;
   name: string;
   artist: string | null;
   category: string;
@@ -77,6 +79,7 @@ export class RecommendationsService {
     private readonly repertoireRepo: Repository<Repertoire>,
     @InjectRepository(RepertoireSong)
     private readonly repertoireSongRepo: Repository<RepertoireSong>,
+    private readonly groqService: GroqService,
   ) {}
 
   invalidateUserCache(userId: string) {
@@ -136,6 +139,7 @@ export class RecommendationsService {
     return {
       id: song.id,
       name: song.name,
+      slug: song.slug || null,
       artist: song.artist || null,
       category: song.category,
       album: song.album || null,
@@ -1108,13 +1112,10 @@ export class RecommendationsService {
     };
     targetSong?: Song;
   }): Promise<ScoredCandidate[] | null> {
-    const apiKey = process.env.GROQ_API_KEY?.trim();
-    if (!apiKey || params.candidates.length === 0) {
+    if (params.candidates.length === 0) {
       return null;
     }
 
-    const primaryModel = process.env.GROQ_MODEL?.trim() || 'qwen/qwen3.8-27b';
-    const modelsToTry = [...new Set([primaryModel, 'openai/gpt-oss-20b'])];
     const candidateById = new Map(params.candidates.map((c) => [c.song.id, c]));
 
     const compactCandidates = params.candidates.map((c) => ({
@@ -1152,78 +1153,49 @@ export class RecommendationsService {
             candidates: compactCandidates,
           });
 
-    for (const model of modelsToTry) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), GROQ_TIMEOUT_MS);
+    const groqRes = await this.groqService.chatJson<{ recommendations?: any[] }>({
+      label: 'Recommendations',
+      temperature: params.temperature ?? 0.3,
+      maxTokens: 550,
+      timeoutMs: GROQ_TIMEOUT_MS,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    });
+    if (!groqRes) return null;
 
-      try {
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model,
-            temperature: params.temperature ?? 0.3,
-            max_tokens: 550,
-            response_format: { type: 'json_object' },
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt },
-            ],
-          }),
-          signal: controller.signal,
-        });
+    const list = Array.isArray(groqRes.data?.recommendations)
+      ? groqRes.data.recommendations
+      : [];
+    if (list.length === 0) return null;
 
-        if (!res.ok) {
-          const errText = await res.text().catch(() => '');
-          this.logger.warn(`Groq (${model}) returned ${res.status}: ${errText.slice(0, 180)}`);
-          continue;
-        }
+    const picked: ScoredCandidate[] = [];
+    const seen = new Set<string>();
+    for (const item of list) {
+      const id = typeof item?.id === 'string' ? item.id : '';
+      if (!id || seen.has(id)) continue;
+      const match = candidateById.get(id);
+      if (!match) continue;
+      seen.add(id);
+      const rawReason = typeof item?.reason === 'string' ? item.reason.trim() : '';
+      picked.push({
+        song: match.song,
+        score: match.score,
+        reason: rawReason ? rawReason.slice(0, 90) : match.reason,
+      });
+      if (picked.length >= params.limit) break;
+    }
 
-        const data: any = await res.json();
-        const content = data?.choices?.[0]?.message?.content;
-        if (!content || typeof content !== 'string') continue;
-
-        const parsed = JSON.parse(content);
-        const list = Array.isArray(parsed?.recommendations) ? parsed.recommendations : [];
-        if (list.length === 0) continue;
-
-        const picked: ScoredCandidate[] = [];
-        const seen = new Set<string>();
-        for (const item of list) {
-          const id = typeof item?.id === 'string' ? item.id : '';
-          if (!id || seen.has(id)) continue;
-          const match = candidateById.get(id);
-          if (!match) continue;
-          seen.add(id);
-          const rawReason = typeof item?.reason === 'string' ? item.reason.trim() : '';
-          picked.push({
-            song: match.song,
-            score: match.score,
-            reason: rawReason ? rawReason.slice(0, 90) : match.reason,
-          });
-          if (picked.length >= params.limit) break;
-        }
-
-        // Backfill if Groq returned fewer valid unique candidates than requested
-        for (const c of params.candidates) {
-          if (picked.length >= params.limit) break;
-          if (!seen.has(c.song.id)) {
-            seen.add(c.song.id);
-            picked.push(c);
-          }
-        }
-
-        if (picked.length > 0) return picked;
-      } catch (err: any) {
-        this.logger.warn(`Groq (${model}) rerank failed: ${err?.message || err}`);
-      } finally {
-        clearTimeout(timer);
+    // Backfill if Groq returned fewer valid unique candidates than requested
+    for (const c of params.candidates) {
+      if (picked.length >= params.limit) break;
+      if (!seen.has(c.song.id)) {
+        seen.add(c.song.id);
+        picked.push(c);
       }
     }
 
-    return null;
+    return picked.length > 0 ? picked : null;
   }
 }

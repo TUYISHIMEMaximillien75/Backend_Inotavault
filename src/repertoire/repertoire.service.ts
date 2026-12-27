@@ -151,20 +151,29 @@ export class RepertoireService {
             .map(s => s.song_id);
 
         let artistMap = new Map<string, string>();
+        let slugMap = new Map<string, string>();
         if (songIds.length > 0) {
             const rootSongs = await this.rootSongRepository.find({
                 where: { id: In(songIds) },
-                select: ['id', 'artist']
+                select: ['id', 'artist', 'slug']
             });
-            rootSongs.forEach(rs => artistMap.set(rs.id, rs.artist));
+            rootSongs.forEach(rs => {
+                artistMap.set(rs.id, rs.artist);
+                if (rs.slug) slugMap.set(rs.id, rs.slug);
+            });
         }
 
-        // Attach artist explicitly to avoid breaking typed/uploaded songs
+        // Attach artist and slug explicitly to avoid breaking typed/uploaded songs
         const result = JSON.parse(JSON.stringify(repertoire));
         result.sections.forEach(sec => {
             sec.songs.forEach(song => {
-                if ((song.source === 'existing' || song.source === 'uploaded') && song.song_id && artistMap.has(song.song_id)) {
-                    song.artist = artistMap.get(song.song_id);
+                if ((song.source === 'existing' || song.source === 'uploaded') && song.song_id) {
+                    if (artistMap.has(song.song_id)) {
+                        song.artist = artistMap.get(song.song_id);
+                    }
+                    if (slugMap.has(song.song_id)) {
+                        song.slug = slugMap.get(song.song_id);
+                    }
                 }
             });
         });

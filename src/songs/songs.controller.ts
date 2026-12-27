@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, UploadedFiles, UseInterceptors, Query, UploadedFile } from '@nestjs/common';
 import { SongsService } from './songs.service';
 import { PdfAnalyzerService } from './pdf-analyzer.service';
+import { YouTubeSearchService } from './youtube-search.service';
 import { CreateSongDto } from './dto/create-song.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
 
@@ -19,7 +20,46 @@ export class SongsController {
   constructor(
     private readonly songsService: SongsService,
     private readonly pdfAnalyzerService: PdfAnalyzerService,
+    private readonly youtubeSearchService: YouTubeSearchService,
   ) { }
+
+  @ApiSecurity('JWT-auth')
+  @UseGuards(JwtAuthGuard)
+  @Get('youtube-search')
+  async searchYouTube(
+    @Query('query') query: string,
+    @Query('limit') limit?: string,
+    @Query('artist') artist?: string,
+  ) {
+    const parsedLimit = limit ? parseInt(limit, 10) : 5;
+    const results = await this.youtubeSearchService.search(
+      query || '',
+      Number.isFinite(parsedLimit) ? parsedLimit : 5,
+      artist,
+    );
+    return {
+      query: (query || '').trim(),
+      results,
+    };
+  }
+
+  @ApiSecurity('JWT-auth')
+  @UseGuards(JwtAuthGuard)
+  @Get('youtube-description')
+  async getYouTubeDescription(
+    @Query('videoId') videoId?: string,
+    @Query('url') url?: string,
+  ) {
+    const target = videoId || url || '';
+    const resolvedId = this.youtubeSearchService.extractVideoId(target) || '';
+    const description = target
+      ? await this.youtubeSearchService.getVideoDescription(target)
+      : '';
+    return {
+      videoId: resolvedId,
+      description,
+    };
+  }
 
   @ApiSecurity('JWT-auth')
   @UseGuards(JwtAuthGuard)

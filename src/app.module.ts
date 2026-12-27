@@ -16,9 +16,11 @@ import { RepertoireModule } from './repertoire/repertoire.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AdminModule } from './admin/admin.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
+import { SarahAiModule } from './sarah-ai/sarah-ai.module';
+import { GroqModule } from './groq/groq.module';
 
 @Module({
-  imports: [TypeOrmModule.forRoot(typeOrmConfig), UsersModule, AuthModule, SongsModule, CloudinaryModule, CommentsModule, LikesModule, SongInteractionsModule, RepertoireModule, NotificationsModule, AdminModule, RecommendationsModule],
+  imports: [TypeOrmModule.forRoot(typeOrmConfig), GroqModule, UsersModule, AuthModule, SongsModule, CloudinaryModule, CommentsModule, LikesModule, SongInteractionsModule, RepertoireModule, NotificationsModule, AdminModule, RecommendationsModule, SarahAiModule],
   providers: [
     {
       provide: APP_GUARD,
