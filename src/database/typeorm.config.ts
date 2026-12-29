@@ -16,6 +16,7 @@ import { HomeContent } from "../admin/entities/home-content.entity";
 import { SarahKnowledge } from "../sarah-ai/entities/sarah-knowledge.entity";
 import { SarahChatLog } from "../sarah-ai/entities/sarah-chat-log.entity";
 import { GroqKeyState } from "../groq/entities/groq-key-state.entity";
+import { SiteVisit } from "../analytics/entities/site-visit.entity";
 let typeOrmConfig: TypeOrmModuleOptions;
 if (process.env.NODE_ENV === "production") {
 
@@ -23,7 +24,7 @@ if (process.env.NODE_ENV === "production") {
   typeOrmConfig = {
     type: "postgres",
     url: process.env.DB_URL,
-    entities: [User, Song, Comment, Like, SongInteraction, Repertoire, RepertoireSection, RepertoireSong, Notification, HomeContent, SarahKnowledge, SarahChatLog, GroqKeyState],
+    entities: [User, Song, Comment, Like, SongInteraction, Repertoire, RepertoireSection, RepertoireSong, Notification, HomeContent, SarahKnowledge, SarahChatLog, GroqKeyState, SiteVisit],
     synchronize: true,
   };
 } else {
@@ -34,7 +35,7 @@ if (process.env.NODE_ENV === "production") {
     username: process.env.DB_USERNAME,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
-    entities: [User, Song, Comment, Like, SongInteraction, Repertoire, RepertoireSection, RepertoireSong, Notification, HomeContent, SarahKnowledge, SarahChatLog, GroqKeyState],
+    entities: [User, Song, Comment, Like, SongInteraction, Repertoire, RepertoireSection, RepertoireSong, Notification, HomeContent, SarahKnowledge, SarahChatLog, GroqKeyState, SiteVisit],
     synchronize: true,
     // ssl: false,
   };

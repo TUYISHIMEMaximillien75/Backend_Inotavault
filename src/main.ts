@@ -7,6 +7,12 @@ import compression from 'compression';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // Respect X-Forwarded-For / proxy headers for accurate client IPs behind Coolify/Nginx
+  const expressApp = app.getHttpAdapter().getInstance();
+  if (typeof expressApp?.set === 'function') {
+    expressApp.set('trust proxy', true);
+  }
+
   app.use(compression());
   app.enableCors();
 
