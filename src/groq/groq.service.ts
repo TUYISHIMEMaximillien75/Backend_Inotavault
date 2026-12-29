@@ -57,6 +57,7 @@ export class GroqService implements OnModuleInit {
   private readonly logger = new Logger(GroqService.name);
   private activeSlot: GroqKeySlot = 'primary';
   private states = new Map<GroqKeySlot, GroqKeyState>();
+  private modelCooldowns = new Map<string, number>();
   private configRow: GroqKeyState | null = null;
   private initialized = false;
 
@@ -297,6 +298,12 @@ export class GroqService implements OnModuleInit {
       let slotRateLimitedCount = 0;
 
       for (const model of models) {
+        const cooldownKey = `${slot}:${model}`;
+        const cooldownUntil = this.modelCooldowns.get(cooldownKey) || 0;
+        if (cooldownUntil > Date.now()) {
+          continue;
+        }
+
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         const modelEntry = this.getModelEntry(row, model);
@@ -348,6 +355,14 @@ export class GroqService implements OnModuleInit {
               if (bodyReset.resetAt) {
                 row.resetAt = bodyReset.resetAt;
                 modelEntry.resetAt = bodyReset.resetAt.toISOString();
+                // Skip retrying this rate-limited model until its reset window (capped at 30 min)
+                const coolMs = Math.min(
+                  Math.max(15_000, bodyReset.resetAt.getTime() - Date.now()),
+                  30 * 60_000,
+                );
+                this.modelCooldowns.set(`${slot}:${model}`, Date.now() + coolMs);
+              } else {
+                this.modelCooldowns.set(`${slot}:${model}`, Date.now() + 60_000);
               }
             }
 

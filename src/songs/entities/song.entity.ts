@@ -1,10 +1,11 @@
-import { Column, CreateDateColumn, DeleteDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
+import { Column, CreateDateColumn, DeleteDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
 @Entity()
 export class Song {
     @PrimaryGeneratedColumn("uuid")
     id: string;
 
+    @Index()
     @Column()
     uploader_id: string;
 
@@ -17,6 +18,7 @@ export class Song {
     @Column({ nullable: true })
     description: string;
 
+    @Index()
     @Column({ default: 'UPLOADED' })
     category: string;
 
@@ -75,6 +77,7 @@ export class Song {
     downloads_count: number;
     
 
+    @Index()
     @CreateDateColumn()
     createdAt: Date;
 

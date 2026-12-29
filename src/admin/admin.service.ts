@@ -34,6 +34,8 @@ const DEFAULT_SLIDESHOW: string[] = [
 
 @Injectable()
 export class AdminService {
+  private homeContentCache: { expiresAt: number; data: any } | null = null;
+
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
@@ -84,8 +86,12 @@ export class AdminService {
     return result;
   }
 
-  /** Get home page dynamic content (creates defaults if none yet) + live db stats */
+  /** Get home page dynamic content (cached 2m) + live db stats */
   async getHomeContent() {
+    if (this.homeContentCache && this.homeContentCache.expiresAt > Date.now()) {
+      return this.homeContentCache.data;
+    }
+
     let content = await this.homeContentRepo.findOne({ where: { id: 1 } });
     if (!content) {
       content = this.homeContentRepo.create({
@@ -97,16 +103,16 @@ export class AdminService {
       await this.homeContentRepo.save(content);
     }
 
-    const [totalUsers, totalSongs] = await Promise.all([
+    const [totalUsers, totalSongs, cats] = await Promise.all([
       this.userRepo.count(),
       this.songRepo.count(),
+      this.songRepo
+        .createQueryBuilder('song')
+        .select('DISTINCT song.category', 'category')
+        .getRawMany(),
     ]);
-    const cats = await this.songRepo
-      .createQueryBuilder('song')
-      .select('DISTINCT song.category', 'category')
-      .getRawMany();
 
-    return {
+    const data = {
       ...content,
       liveStats: {
         users: totalUsers,
@@ -114,6 +120,8 @@ export class AdminService {
         categories: cats.length,
       }
     };
+    this.homeContentCache = { expiresAt: Date.now() + 2 * 60 * 1000, data };
+    return data;
   }
 
   /** Replace home page dynamic content */
@@ -125,6 +133,8 @@ export class AdminService {
     if (data.artists !== undefined) content.artists = data.artists;
     if (data.stats !== undefined) content.stats = data.stats;
     if (data.slideshowImages !== undefined) content.slideshowImages = data.slideshowImages;
-    return this.homeContentRepo.save(content);
+    const saved = await this.homeContentRepo.save(content);
+    this.homeContentCache = null;
+    return saved;
   }
 }

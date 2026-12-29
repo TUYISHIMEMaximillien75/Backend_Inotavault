@@ -23,6 +23,8 @@ export interface RecommendedSongDto {
   external_link: string | null;
   coverImage: string | null;
   likes: number;
+  likesCount?: number;
+  commentsCount?: number;
   view_count: number;
   downloads_count: number;
   createdAt: Date;
@@ -99,16 +101,8 @@ export class RecommendationsService {
     if (userId) {
       this.invalidateUserCache(userId);
     }
-    // Always invalidate public/community trending feed & similar caches so activity reflects immediately
-    for (const key of this.cache.keys()) {
-      if (
-        key.startsWith('feed:anon:') ||
-        key.startsWith('for-you:anon:') ||
-        key.startsWith('similar:')
-      ) {
-        this.cache.delete(key);
-      }
-    }
+    // Let anonymous trending & similar caches expire naturally on their 5-min TTL
+    // instead of wiping them for every single view/interaction.
   }
 
   invalidateAll() {
@@ -981,7 +975,8 @@ export class RecommendationsService {
     const total = ranked.length;
     const totalPages = Math.ceil(total / safeLimit);
     const startIndex = (safePage - 1) * safeLimit;
-    const paginatedSong = ranked.slice(startIndex, startIndex + safeLimit);
+    const rawSlice = ranked.slice(startIndex, startIndex + safeLimit);
+    const paginatedSong = await this.attachCounts(rawSlice);
 
     return {
       paginatedSong,
@@ -994,6 +989,38 @@ export class RecommendationsService {
       generatedAt,
       cached,
     };
+  }
+
+  private async attachCounts(songs: RecommendedSongDto[]): Promise<RecommendedSongDto[]> {
+    if (songs.length === 0) return songs;
+    const ids = songs.map((s) => s.id);
+    const [likeCounts, commentCounts] = await Promise.all([
+      this.likeRepo
+        .createQueryBuilder('l')
+        .select('l.song_id', 'song_id')
+        .addSelect('COUNT(*)::int', 'cnt')
+        .where('l.song_id IN (:...ids)', { ids })
+        .groupBy('l.song_id')
+        .getRawMany()
+        .catch(() => [] as { song_id: string; cnt: number }[]),
+      this.commentRepo
+        .createQueryBuilder('c')
+        .select('c.song_id', 'song_id')
+        .addSelect('COUNT(*)::int', 'cnt')
+        .where('c.song_id IN (:...ids)', { ids })
+        .groupBy('c.song_id')
+        .getRawMany()
+        .catch(() => [] as { song_id: string; cnt: number }[]),
+    ]);
+    const likeMap = new Map<string, number>();
+    for (const r of likeCounts) likeMap.set(r.song_id, Number(r.cnt) || 0);
+    const commentMap = new Map<string, number>();
+    for (const r of commentCounts) commentMap.set(r.song_id, Number(r.cnt) || 0);
+    return songs.map((s) => ({
+      ...s,
+      likesCount: likeMap.get(s.id) ?? 0,
+      commentsCount: commentMap.get(s.id) ?? 0,
+    }));
   }
 
   async getSimilarSongs(songId: string, userId: string | null, limit = 5): Promise<RecommendationsResponse> {

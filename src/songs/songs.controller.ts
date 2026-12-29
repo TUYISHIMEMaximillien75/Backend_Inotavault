@@ -176,22 +176,10 @@ export class SongsController {
 
   @Public()
   @Get('/allsong')
-  // gettiing page number and limit for pagination 
   async findAll(@Query('category') category: string, @Query('page') page: string, @Query('limit') limit: string) {
-    const songs = await this.songsService.findAll(category);
-    
-    const newPage = parseInt(page);
-    const newLimit = parseInt(limit);
-
-    const startIndex= (newPage - 1) * newLimit;
-    const endIndex = startIndex + newLimit;
-
-    const paginatedSong = songs.slice(startIndex, endIndex);
-    const total = songs.length;
-
-    
-
-    return {paginatedSong, total};
+    const newPage = parseInt(page, 10) || 1;
+    const newLimit = parseInt(limit, 10) || 6;
+    return this.songsService.findAllPaginated(category || 'all', newPage, newLimit);
   }
 
   @Public()

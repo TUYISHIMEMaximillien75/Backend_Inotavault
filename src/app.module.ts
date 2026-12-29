@@ -18,9 +18,11 @@ import { AdminModule } from './admin/admin.module';
 import { RecommendationsModule } from './recommendations/recommendations.module';
 import { SarahAiModule } from './sarah-ai/sarah-ai.module';
 import { GroqModule } from './groq/groq.module';
+import { AppController } from './app.controller';
 
 @Module({
   imports: [TypeOrmModule.forRoot(typeOrmConfig), GroqModule, UsersModule, AuthModule, SongsModule, CloudinaryModule, CommentsModule, LikesModule, SongInteractionsModule, RepertoireModule, NotificationsModule, AdminModule, RecommendationsModule, SarahAiModule],
+  controllers: [AppController],
   providers: [
     {
       provide: APP_GUARD,

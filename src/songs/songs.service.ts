@@ -3,7 +3,9 @@ import { CreateSongDto } from './dto/create-song.dto';
 import { UpdateSongDto } from './dto/update-song.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Song } from './entities/song.entity';
-import { ILike, IsNull, Not, Repository } from 'typeorm';
+import { Like } from '../likes/entities/like.entity';
+import { Comment } from '../comments/entities/comment.entity';
+import { DataSource, ILike, In, IsNull, Not, Repository } from 'typeorm';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { User } from '../users/entities/user.entity';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -13,10 +15,16 @@ import { buildSongSlug, isUuid } from './song-slug.util';
 @Injectable()
 export class SongsService implements OnModuleInit {
   private readonly logger = new Logger(SongsService.name);
+  private categoriesCache: { expiresAt: number; data: { categories: string[] } } | null = null;
 
   constructor(
     @InjectRepository(Song)
     private readonly songRepository: Repository<Song>,
+    @InjectRepository(Like)
+    private readonly likeRepository: Repository<Like>,
+    @InjectRepository(Comment)
+    private readonly commentRepository: Repository<Comment>,
+    private readonly dataSource: DataSource,
     private readonly cloudinaryService: CloudinaryService,
     private readonly notificationsService: NotificationsService,
     private readonly recommendationsService: RecommendationsService,
@@ -24,10 +32,21 @@ export class SongsService implements OnModuleInit {
 
   async onModuleInit() {
     try {
+      await this.ensureSchemaColumns();
       await this.backfillMissingSlugs();
     } catch (err: any) {
-      this.logger.warn(`Failed to backfill song slugs: ${err?.message || err}`);
+      this.logger.warn(`Failed to initialize song schema/slugs: ${err?.message || err}`);
     }
+  }
+
+  private async ensureSchemaColumns(): Promise<void> {
+    await this.dataSource.query(
+      'ALTER TABLE "song" ADD COLUMN IF NOT EXISTS "slug" varchar UNIQUE',
+    );
+  }
+
+  private invalidateCategoriesCache() {
+    this.categoriesCache = null;
   }
 
   private async generateUniqueSlug(
@@ -88,13 +107,12 @@ export class SongsService implements OnModuleInit {
     }
   ) {
 
-    const pdf = files.pdf_sheet ? await this.cloudinaryService.uploadFile(files.pdf_sheet[0], "songs/pdf") : null;
-
-    const audio = files.audio_file ? await this.cloudinaryService.uploadFile(files.audio_file[0], "songs/audio") : null;
-
-    const video = files.video_file ? await this.cloudinaryService.uploadFile(files.video_file[0], "songs/video") : null;
-
-    const coverImage = files.coverImage ? await this.cloudinaryService.uploadFile(files.coverImage[0], "songs/covers") : null;
+    const [pdf, audio, video, coverImage] = await Promise.all([
+      files.pdf_sheet ? this.cloudinaryService.uploadFile(files.pdf_sheet[0], "songs/pdf") : Promise.resolve(null),
+      files.audio_file ? this.cloudinaryService.uploadFile(files.audio_file[0], "songs/audio") : Promise.resolve(null),
+      files.video_file ? this.cloudinaryService.uploadFile(files.video_file[0], "songs/video") : Promise.resolve(null),
+      files.coverImage ? this.cloudinaryService.uploadFile(files.coverImage[0], "songs/covers") : Promise.resolve(null),
+    ]);
 
     const uploader_id = user.id;
 
@@ -111,6 +129,7 @@ export class SongsService implements OnModuleInit {
       coverImage: coverImage?.url
     });
     const uploadedSong = await this.songRepository.save(song);
+    this.invalidateCategoriesCache();
     this.recommendationsService.invalidateAll();
     return uploadedSong;
   }
@@ -137,13 +156,14 @@ export class SongsService implements OnModuleInit {
       category: 'UPLOADED',
     });
     const saved = await this.songRepository.save(song);
+    this.invalidateCategoriesCache();
     this.recommendationsService.invalidateAll();
     return saved;
   }
 
   findAll(category: string) {
 
-    if (category === "all") {
+    if (!category || category === "all") {
       return this.songRepository.find({
         order: {
           createdAt: "DESC"
@@ -151,13 +171,64 @@ export class SongsService implements OnModuleInit {
       });
     }
 
-    const songs = this.songRepository.find({
+    return this.songRepository.find({
       where: {
         category: category
       },
-      
+      order: {
+        createdAt: "DESC"
+      }
     });
-    return songs;
+  }
+
+  async findAllPaginated(category: string, page = 1, limit = 6) {
+    const safePage = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
+    const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.min(50, Math.floor(limit)) : 6;
+    const where = !category || category === 'all' ? {} : { category };
+
+    const [rows, total] = await this.songRepository.findAndCount({
+      where,
+      order: { createdAt: 'DESC' },
+      skip: (safePage - 1) * safeLimit,
+      take: safeLimit,
+    });
+
+    if (rows.length === 0) {
+      return { paginatedSong: [], total };
+    }
+
+    const ids = rows.map((s) => s.id);
+    const [likeCounts, commentCounts] = await Promise.all([
+      this.likeRepository
+        .createQueryBuilder('l')
+        .select('l.song_id', 'song_id')
+        .addSelect('COUNT(*)::int', 'cnt')
+        .where('l.song_id IN (:...ids)', { ids })
+        .groupBy('l.song_id')
+        .getRawMany()
+        .catch(() => [] as { song_id: string; cnt: number }[]),
+      this.commentRepository
+        .createQueryBuilder('c')
+        .select('c.song_id', 'song_id')
+        .addSelect('COUNT(*)::int', 'cnt')
+        .where('c.song_id IN (:...ids)', { ids })
+        .groupBy('c.song_id')
+        .getRawMany()
+        .catch(() => [] as { song_id: string; cnt: number }[]),
+    ]);
+
+    const likeMap = new Map<string, number>();
+    for (const r of likeCounts) likeMap.set(r.song_id, Number(r.cnt) || 0);
+    const commentMap = new Map<string, number>();
+    for (const r of commentCounts) commentMap.set(r.song_id, Number(r.cnt) || 0);
+
+    const paginatedSong = rows.map((song) => ({
+      ...song,
+      likesCount: likeMap.get(song.id) ?? 0,
+      commentsCount: commentMap.get(song.id) ?? 0,
+    }));
+
+    return { paginatedSong, total };
   }
 
   async findOne(idOrSlug: string) {
@@ -231,13 +302,23 @@ export class SongsService implements OnModuleInit {
   }
 
   async findAllCategories() {
-    const categories = await this.songRepository.find({
-      select: ["category"],
+    if (this.categoriesCache && this.categoriesCache.expiresAt > Date.now()) {
+      return this.categoriesCache.data;
+    }
 
-    });
+    const rows = await this.songRepository
+      .createQueryBuilder('s')
+      .select('DISTINCT s.category', 'category')
+      .where('s.category IS NOT NULL')
+      .getRawMany();
 
-    const uniqueCategories = [...new Set(categories.map((category) => category.category))];
-    return { categories: ["all", ...uniqueCategories] };
+    const uniqueCategories = rows
+      .map((r) => String(r.category || '').trim())
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b));
+    const data = { categories: ['all', ...uniqueCategories] };
+    this.categoriesCache = { expiresAt: Date.now() + 5 * 60 * 1000, data };
+    return data;
   }
 
   //search a song with name or artist or album or category
@@ -342,6 +423,7 @@ export class SongsService implements OnModuleInit {
     }
     
     await this.songRepository.update(id, nextPayload);
+    this.invalidateCategoriesCache();
     this.recommendationsService.invalidateAll();
     return this.songRepository.findOne({ where: { id } });
   }
@@ -352,6 +434,7 @@ export class SongsService implements OnModuleInit {
       throw new Error(`Song not found`);
     }
     await this.songRepository.remove(song);
+    this.invalidateCategoriesCache();
     this.recommendationsService.invalidateAll();
     return { message: "Song successfully deleted" };
   }
