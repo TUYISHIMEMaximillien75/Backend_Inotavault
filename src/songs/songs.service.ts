@@ -336,36 +336,55 @@ export class SongsService implements OnModuleInit {
   }
 
   async searchIncategory(query: string, category: string) {
+    const q = (query || '').trim();
+    const cat = (category || '').trim();
 
-    const category_exixsts = await this.songRepository.findOne({
-      where: {
-        category: category
+    // Before the user types: return up to 5 popular songs from this category
+    // (or from the whole library if the category has no songs yet).
+    if (!q) {
+      if (cat) {
+        const categorySongs = await this.songRepository.find({
+          where: { category: ILike(cat) },
+          order: { view_count: 'DESC', createdAt: 'DESC' },
+          take: 5,
+        });
+        if (categorySongs.length > 0) {
+          return categorySongs;
+        }
       }
-    });
-
-    if (category_exixsts) {
-      const songs = await this.songRepository.find({
-      where: [
-        { category: category, name: ILike(`%${query}%`) },
-        { category: category, artist: ILike(`%${query}%`) },
-        { category: category, album: ILike(`%${query}%`) }
-      ]
-    });
-    return songs;
-    }else{
-      const songs = await this.songRepository.find({
-        where: [
-          { name: ILike(`%${query}%`) },
-          { artist: ILike(`%${query}%`) },
-          { album: ILike(`%${query}%`) }
-        ]
+      return this.songRepository.find({
+        order: { view_count: 'DESC', createdAt: 'DESC' },
+        take: 5,
       });
-      return songs;
     }
 
-   
-    // return songs;
+    // With a search query: try this category first.
+    if (cat) {
+      const categoryMatches = await this.songRepository.find({
+        where: [
+          { category: ILike(cat), name: ILike(`%${q}%`) },
+          { category: ILike(cat), artist: ILike(`%${q}%`) },
+          { category: ILike(cat), album: ILike(`%${q}%`) },
+        ],
+        order: { view_count: 'DESC', createdAt: 'DESC' },
+        take: 15,
+      });
+      if (categoryMatches.length > 0) {
+        return categoryMatches;
+      }
+    }
 
+    // Fallback: search the entire library when no song matched inside this category.
+    return this.songRepository.find({
+      where: [
+        { name: ILike(`%${q}%`) },
+        { artist: ILike(`%${q}%`) },
+        { album: ILike(`%${q}%`) },
+        { category: ILike(`%${q}%`) },
+      ],
+      order: { view_count: 'DESC', createdAt: 'DESC' },
+      take: 15,
+    });
   }
 
   async searchSongInMyLibrary(user: User, query: string) {
